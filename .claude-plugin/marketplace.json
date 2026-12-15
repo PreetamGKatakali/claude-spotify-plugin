@@ -1,0 +1,13 @@
+{
+  "name": "claude-spotify",
+  "description": "Spotify for Claude Code: controls above the prompt and songs picked for the task",
+  "owner": {
+    "name": "Preetam Katakali"
+  },
+  "plugins": [
+    {
+      "name": "spotify",
+      "source": "./plugins/spotify"
+    }
+  ]
+}

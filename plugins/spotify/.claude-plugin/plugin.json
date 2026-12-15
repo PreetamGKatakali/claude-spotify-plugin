@@ -1,0 +1,16 @@
+{
+  "name": "spotify",
+  "version": "0.7.1",
+  "description": "Spotify controls above the Claude Code prompt, a heart for Liked Songs, /suggest-songs picks music for the task at hand, /spotify-playlists plays yours, and /spotify-search and /spotify-artist find songs (macOS)",
+  "author": {
+    "name": "Preetam Katakali"
+  },
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "network": {
+    "hosts": [
+      "accounts.spotify.com",
+      "api.spotify.com"
+    ]
+  }
+}

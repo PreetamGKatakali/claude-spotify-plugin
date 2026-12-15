@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+# Laid by Claude Code when it loads the plugin: the engine's typings and a tsconfig.
+plugins/*/.claude-plugin/types/
+plugins/*/tsconfig.json
+# The video's render output and its generated score (npm run render makes both).
+video/out/
+video/public/music.wav
