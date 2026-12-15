@@ -21,7 +21,14 @@ export function encodeCommand(script: string): string {
   return out
 }
 
+// Started from PowerShell 7 (a common terminal), Windows PowerShell inherits a PSModulePath
+// that points at PowerShell 7's modules, which it can't load ("the module could not be
+// loaded", for ConvertTo-SecureString). Each script first points it at its own modules.
+const OWN_MODULES = "$env:PSModulePath = Join-Path $PSHOME 'Modules'"
+
 /** The command line that runs `script` in Windows PowerShell, without the person's profile. */
 export function powershell(script: string): string[] {
-  return ['powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encodeCommand(script)]
+  const whole = `${OWN_MODULES}\n${script}`
+
+  return ['powershell.exe', '-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encodeCommand(whole)]
 }
