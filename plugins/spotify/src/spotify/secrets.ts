@@ -23,15 +23,25 @@ const TOKEN_SHAPE = /^[A-Za-z0-9._~+/=-]+$/
 // DPAPI's output as ConvertFrom-SecureString writes it.
 const PROTECTED_SHAPE = /^[0-9a-fA-F]+$/
 
-const PROTECT = [
+// Standard input reaches a -EncodedCommand script as $input (PowerShell's documented way);
+// [Console]::In is the fallback.
+const READ_STDIN = [
+  "$text = (@($input) -join '').Trim()",
+  "if ($text -eq '') { $text = [Console]::In.ReadToEnd().Trim() }",
+]
+
+/** Encrypts standard input for this Windows account; exported for the system tests. */
+export const PROTECT = [
   "$ErrorActionPreference = 'Stop'",
-  '$plain = [Console]::In.ReadToEnd().Trim()',
+  ...READ_STDIN,
+  '$plain = $text',
   'ConvertFrom-SecureString -SecureString (ConvertTo-SecureString -String $plain -AsPlainText -Force)',
 ].join('\n')
 
 const UNPROTECT = [
   "$ErrorActionPreference = 'Stop'",
-  '$secure = ConvertTo-SecureString -String ([Console]::In.ReadToEnd().Trim())',
+  ...READ_STDIN,
+  '$secure = ConvertTo-SecureString -String $text',
   '$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)',
   'try { [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }',
 ].join('\n')

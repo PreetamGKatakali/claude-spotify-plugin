@@ -56,6 +56,10 @@ export async function readAppleScript($: EngineInterface): Promise<Player> {
     if (ran.exitCode === 0) return parseRead(ran.stdout)
     // -1743: macOS has not allowed this terminal app to control Spotify.
     if (ran.stderr.includes('-1743')) return { ...IDLE, status: 'denied' }
+    // -2741: the script doesn't compile, as Spotify's terms are unknown without the app.
+    if (ran.stderr.includes('-2741')) {
+      return { ...IDLE, status: 'error', error: "the Spotify app isn't installed on this Mac" }
+    }
 
     return { ...IDLE, status: 'error', error: ran.stderr.trim().slice(0, 140) }
   } catch (err) {

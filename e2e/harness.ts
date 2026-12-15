@@ -17,7 +17,7 @@ import { readPlayerctl, sendPlayerctl } from '../plugins/spotify/src/player/play
 import { forgetOs } from '../plugins/spotify/src/platform/os'
 import { powershell } from '../plugins/spotify/src/platform/powershell'
 import { REDIRECT_URI, takeAddress, waitForCallback } from '../plugins/spotify/src/spotify/callback'
-import { deleteRefreshToken, readRefreshToken, saveRefreshToken } from '../plugins/spotify/src/spotify/secrets'
+import { deleteRefreshToken, PROTECT, readRefreshToken, saveRefreshToken } from '../plugins/spotify/src/spotify/secrets'
 import { readMarket } from '../plugins/spotify/src/spotify/search'
 import { realSystem } from './system'
 import type { Os } from './system'
@@ -68,6 +68,13 @@ function get(url: string): Promise<{ status: number; body: string }> {
 }
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+type Ran = { exitCode: number; stdout: string; stderr: string }
+
+/** A program run through the test `$`, as the plugin runs it. */
+function runOn($: unknown, argv: string[], stdin?: string): Promise<Ran> {
+  return ($ as { process: { run: (a: string[], i: { stdin?: string }) => Promise<Ran> } }).process.run(argv, { stdin })
+}
 
 async function loginHelper(): Promise<void> {
   if (setup === 'bare') {
@@ -145,6 +152,11 @@ async function secrets(): Promise<void> {
     const token = 'AQD-e2e_Test.token~1'
     const kept = await saveRefreshToken($, token)
     const expected = os === 'macos' ? 'keychain' : os === 'windows' ? 'windows' : setup === 'bare' ? 'memory' : 'keyring'
+    if (kept !== expected && os === 'windows') {
+      // Why DPAPI refused, in PowerShell's own words (a test token, nothing secret).
+      const ran = await runOn($, powershell(PROTECT), token)
+      throw new Error(`kept in ${kept}: exit ${ran.exitCode}, ${ran.stdout.trim().length} chars out, stderr ${JSON.stringify(ran.stderr.slice(0, 400))}`)
+    }
     expect(kept === expected, `kept in ${kept}, expected ${expected}`)
     expect((await readRefreshToken($)) === token, 'read back a different token')
     if (os === 'windows') {
@@ -171,6 +183,11 @@ async function market(): Promise<void> {
 
 async function windowsOnly(): Promise<void> {
   if (os !== 'windows') return
+  await check('PowerShell receives standard input', async () => {
+    const { $ } = realSystem(os)
+    const ran = await runOn($, powershell("Write-Output ('got ' + (@($input) -join '').Length)"), 'abc')
+    expect(ran.stdout.trim() === 'got 3', `got ${JSON.stringify(ran.stdout)} ${JSON.stringify(ran.stderr.slice(0, 200))}`)
+  })
   await check('PowerShell runs an encoded script with non-ASCII text intact', async () => {
     const { $ } = realSystem(os)
     const ran = await (
