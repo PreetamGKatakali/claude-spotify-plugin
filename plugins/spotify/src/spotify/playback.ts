@@ -1,8 +1,8 @@
 // Playing and queueing through the Web API (Premium). Spotify plays on a device: the one in
-// use, else this Mac's app, which is opened first when no device is there at all.
+// use, else this computer's app, which is opened first when no device is there at all.
 import type { EngineInterface } from 'claude-code'
 
-import { runOpen } from '../player/applescript'
+import { openSpotifyApp } from '../platform/open'
 import { spotifyApi } from './api'
 
 export type Device = { id: string; isActive: boolean; isRestricted: boolean; type: string }
@@ -50,19 +50,28 @@ async function findDevice($: EngineInterface): Promise<{ id: string } | { proble
     if (!res.ok) return { problem: res.problem }
     const device = chooseDevice(devicesIn(res.body))
     if (device !== null) return { id: device.id }
-    // No device yet: open the app on this Mac once, then give it a few seconds to appear.
-    if (i === 0) await runOpen($, ['-g', '-a', 'Spotify'])
+    // No device yet: open the app on this computer once, then give it a few seconds to appear.
+    if (i === 0) await openSpotifyApp($, true)
     await wait($, WAKE_STEP_MS)
   }
 
-  return { problem: 'no Spotify device answered. Open Spotify on this Mac or your phone, then try again' }
+  return { problem: 'no Spotify device answered. Open Spotify on this computer or your phone, then try again' }
 }
 
-function playProblem(status: number, problem: string): string {
+export function playProblem(status: number, problem: string): string {
   if (status === 403) return 'Spotify refused to play (403). Playing from Claude Code needs Spotify Premium'
   if (status === 404) return 'Spotify found no device to play on. Open Spotify, then try again'
 
   return problem
+}
+
+/** Carries on where playback stopped, on the device in use, else one woken for it. */
+export async function resumePlayback($: EngineInterface): Promise<Done> {
+  const device = await findDevice($)
+  if ('problem' in device) return { ok: false, problem: device.problem }
+  const res = await spotifyApi($, 'PUT', '/me/player/play', { device_id: device.id })
+
+  return res.ok ? { ok: true } : { ok: false, problem: playProblem(res.status, res.problem) }
 }
 
 /** Starts these tracks now, in this order, replacing what was playing. */

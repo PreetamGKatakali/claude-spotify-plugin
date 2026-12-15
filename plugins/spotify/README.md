@@ -16,8 +16,17 @@ On Claude Code 2.1.275 or later. Or from a shell: `claude plugin marketplace add
 
 ## Requirements
 
-- macOS and the Spotify desktop app. The controls work through Spotify's AppleScript dictionary, so they need no login and no Premium.
-- The first time, macOS asks whether your terminal may control Spotify. If you said no, or were never asked, the bar shows **Open settings**: turn on Spotify under your terminal app in System Settings › Privacy & Security › Automation, then press **Retry**.
+macOS, Windows or Linux. How the bar reaches Spotify depends on the system:
+
+| | The bar | Needs |
+| --- | --- | --- |
+| **macOS** | The Spotify desktop app, through its AppleScript dictionary | Nothing else: no login, no Premium |
+| **Linux** | The Spotify desktop app, through MPRIS with [`playerctl`](https://github.com/altdesktop/playerctl) | `playerctl` installed; no login, no Premium |
+| **Linux without playerctl, Windows, WSL** | Spotify's Web API: whatever plays on any of your devices | The login below; ⏮ ⏯ ⏭ need Premium |
+
+- On macOS, the first time, macOS asks whether your terminal may control Spotify. If you said no, or were never asked, the bar shows **Open settings**: turn on Spotify under your terminal app in System Settings › Privacy & Security › Automation, then press **Retry**.
+- The login catches Spotify's redirect with `python3` on macOS and Linux and with Windows PowerShell on Windows. Without them, it still works: paste the address the browser lands on (see below).
+- Windows and Linux support is new and has been tested only with scripted answers, not yet on a real Windows or Linux machine. Reports are welcome.
 
 ## Commands
 
@@ -28,7 +37,7 @@ On Claude Code 2.1.275 or later. Or from a shell: `claude plugin marketplace add
 | `/spotify-search <words>` | Searches Spotify for songs (`/spotify-search tum hi ho`) and shows up to 10 as a card: **▶** plays one, **+** adds it to your queue, then **▶ Play all** and **+ Queue all**. Needs the login. |
 | `/spotify-artist [name]` | The same card with up to 20 songs by one artist (`/spotify-artist Arijit Singh`), plus **▶ Play** *artist*. With no name, it uses the artist of the song playing. Needs the login. |
 | `/spotify-login [client-id]` | Logs in to Spotify for the heart, playing picks, your playlists and search (see below). |
-| `/spotify-logout` | Logs out and removes the token from the Keychain. |
+| `/spotify-logout` | Logs out and removes the token from this computer. |
 | `/spotify` | Hides the bar and shows the track in the status line instead; run it again to bring the bar back. |
 | `/spotify-off` | Turns the bar off and stops checking Spotify. Stays off in new sessions. |
 | `/spotify-on` | Turns it back on. |
@@ -44,7 +53,9 @@ The controls need no login. The heart, playing, queueing or saving `/suggest-son
 3. Copy the app's **Client ID** and run `/spotify-login <client-id>` in Claude Code.
 4. Approve in the browser tab that opens. The tab says **Connected to Claude Code**, and the bar's ♡ starts working.
 
-How it works: the login is Spotify's Authorization Code flow with PKCE, so there is no client secret. A few lines of Python (macOS's own `python3`) listen on `127.0.0.1:8974` for up to 5 minutes to catch Spotify's redirect, then exit. The refresh token is kept in your macOS login Keychain (service `claude-code-spotify`), never in a file; the access token stays in memory. Spotify ends a login 6 months after you approve it; a message then asks you to run `/spotify-login` again.
+If no browser opens, the command shows the link to open yourself. If the tab then says it can't connect to `127.0.0.1` (no `python3`, a firewall, WSL), copy the address from the browser's address bar and run `/spotify-login <that address>`: it carries the same code.
+
+How it works: the login is Spotify's Authorization Code flow with PKCE, so there is no client secret. A small helper (a few lines of `python3`, or of PowerShell on Windows) listens on `127.0.0.1:8974` for up to 5 minutes to catch Spotify's redirect, then exits. The refresh token is kept in your system's store for secrets (below), never as plain text in a file; the access token stays in memory. Spotify ends a login 6 months after you approve it; a message then asks you to run `/spotify-login` again.
 
 Scopes asked for: `user-library-read` and `user-library-modify` (the heart), `user-read-playback-state`, `user-modify-playback-state` and `playlist-modify-private`, for playing, queueing and saving `/suggest-songs` picks; and `playlist-read-private`, for `/spotify-playlists`. A login from before `/spotify-playlists` lacks that last one: the command then asks you to run `/spotify-login` once more.
 
@@ -56,9 +67,9 @@ The picks are the model's suggestions: a song may not be on Spotify under exactl
 
 ## Playing the picks
 
-Each pick is looked up with one Spotify search (title and artist, in your Mac's region as Spotify's `market`), and only a result whose title and one of whose artists match is used. A pick with no such result shows **not on Spotify** on the card and is skipped, so a half-remembered song is never swapped for a different one. Lookups are kept for the session.
+Each pick is looked up with one Spotify search (title and artist, in your computer's region as Spotify's `market`), and only a result whose title and one of whose artists match is used. A pick with no such result shows **not on Spotify** on the card and is skipped, so a half-remembered song is never swapped for a different one. Lookups are kept for the session.
 
-- **▶ / Play all** replace what is playing (Premium). Spotify plays on the device in use, else this Mac's app; with no device at all, the Spotify app is opened in the background and given up to 10 seconds to appear.
+- **▶ / Play all** replace what is playing (Premium). Spotify plays on the device in use, else this computer's app; with no device at all, the Spotify app is opened in the background and given up to 10 seconds to appear.
 - **+ Queue all** adds the songs after the current one, in order.
 - **Save as playlist** creates a private playlist named after the mood ("Sad, slow, reflective focus") in your library.
 
@@ -84,11 +95,11 @@ Claude only suggests. Nothing plays until you press a button or a key: the model
 
 ## Privacy and your data
 
-The plugin has no server and no analytics. It talks to Spotify's own hosts (`accounts.spotify.com` for the login, `api.spotify.com` for everything else) and to the Spotify app on your Mac.
+The plugin has no server and no analytics. It talks to Spotify's own hosts (`accounts.spotify.com` for the login, `api.spotify.com` for everything else) and, on macOS and Linux, to the Spotify app on your computer.
 
 | What | Where it is kept |
 | --- | --- |
-| Your Spotify refresh token | Your macOS login Keychain, service `claude-code-spotify` |
+| Your Spotify refresh token | macOS: your login Keychain, service `claude-code-spotify`. Windows: encrypted for your Windows account (DPAPI); Claude Code's store for the plugin keeps only the ciphertext. Linux: your keyring through `secret-tool` (service `claude-code-spotify`); with no keyring, in memory only, so the login lasts until the session ends |
 | The access token | In memory, for the session |
 | Your app's Client ID (not a secret) | Claude Code's store for the plugin |
 | The track playing, and songs looked up for `/suggest-songs` picks | Claude Code's state for this session |
@@ -99,7 +110,7 @@ The plugin writes no files of its own.
 
 ## Disconnecting
 
-Run `/spotify-logout`: it removes the token from the Keychain and the plugin stops calling the Web API. To remove the app's access on Spotify's side too, open your Spotify account page and remove the app under **Manage apps**. `/spotify-off` stops the bar from reading the Spotify app.
+Run `/spotify-logout`: it removes the token from this computer and the plugin stops calling the Web API. To remove the app's access on Spotify's side too, open your Spotify account page and remove the app under **Manage apps**. `/spotify-off` stops the bar from reading the Spotify app.
 
 ## Spotify's terms
 
@@ -118,14 +129,21 @@ plugins/spotify/
 ├── src/
 │   ├── state.ts                 session state; the only file that reads or writes it
 │   ├── commands.ts              every slash command
+│   ├── platform/
+│   │   ├── os.ts                which system the session runs on
+│   │   ├── open.ts              opening a link or the Spotify app (open, rundll32, xdg-open)
+│   │   └── powershell.ts        running a Windows PowerShell script safely
 │   ├── player/
-│   │   ├── applescript.ts       every call to the Spotify app (osascript, open)
+│   │   ├── backend.ts           which way the bar reads Spotify on this system
+│   │   ├── applescript.ts       macOS: the Spotify app by AppleScript
+│   │   ├── playerctl.ts         Linux: the Spotify app by MPRIS
+│   │   ├── webplayer.ts         elsewhere: the Web API's player
 │   │   ├── controller.ts        polling, controls, hide/off switches, status line
 │   │   └── likes.ts             the heart: liked state per track, toggling it
 │   ├── spotify/                 the Web API
 │   │   ├── auth.ts              login (PKCE), token refresh, logout
-│   │   ├── callback.ts          the one-shot 127.0.0.1:8974 redirect catcher
-│   │   ├── keychain.ts          the refresh token in the macOS Keychain
+│   │   ├── callback.ts          the one-shot 127.0.0.1:8974 redirect catcher, or a pasted address
+│   │   ├── secrets.ts           the refresh token in Keychain, DPAPI or the keyring
 │   │   ├── pkce.ts              verifier, challenge, encoding
 │   │   ├── api.ts               authorized calls, retry after refresh, errors in words
 │   │   ├── library.ts           Liked Songs (/me/library)

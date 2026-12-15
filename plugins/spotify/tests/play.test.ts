@@ -47,10 +47,13 @@ test('a search reply keeps only well-formed tracks', () => {
   expect(tracksIn(null)).toEqual([])
 })
 
-test("the market comes from the Mac's region", () => {
+test('the market comes from the region on macOS, Linux and Windows', () => {
   expect(marketFrom('en_IN')).toBe('IN')
   expect(marketFrom('en_US@rg=gbzzzz')).toBe('GB')
   expect(marketFrom('en')).toBeNull()
+  expect(marketFrom('en_IN.UTF-8')).toBe('IN')
+  expect(marketFrom('C.UTF-8')).toBeNull()
+  expect(marketFrom('IN')).toBe('IN')
 })
 
 test('the device in use wins, then a computer; restricted ones are skipped', () => {
@@ -82,6 +85,8 @@ function fakeSpotify(on: On, toasts: string[]): Call[] {
     return { value: { isSet: true, version: 2 } }
   })
   on('store.get', (_, e) => ({ value: e.key === 'clientId' ? 'a1b2c3d4e5f6a7b8c9d0' : undefined }))
+  // These sessions run on macOS: the Keychain answers below.
+  on('session.info', () => ({ value: { platform: 'macos', transcriptPath: '' } }))
   on('process.run', (_, e) => {
     const out = (stdout: string, exitCode = 0) => ({
       value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },

@@ -12,15 +12,12 @@ import {
   setIsOff,
   setPlayer,
 } from '../state'
+import { openSpotifyApp, openTarget } from '../platform/open'
 import { restoreAccount } from '../spotify/auth'
-import { readPlayer, runOpen, sendVerb } from './applescript'
 import type { Verb } from './applescript'
+import { pollEvery, readPlayer, sendControl, settleMs } from './backend'
 import { trackLiked } from './likes'
 
-const POLL_EVERY_PLAYING = 3
-const POLL_EVERY_IDLE = 5
-// Spotify takes a moment to switch tracks before it reports the new one.
-const SETTLE_AFTER_CONTROL_MS = 400
 const SETTLE_AFTER_OPEN_MS = 2000
 
 // Module variables start over at a reload; that is fine for all three.
@@ -67,7 +64,7 @@ async function onTick($: EngineInterface): Promise<void> {
         : cur,
     )
   }
-  if (ticks % (p.status === 'playing' ? POLL_EVERY_PLAYING : POLL_EVERY_IDLE) === 0) {
+  if (ticks % (await pollEvery($, p.status)) === 0) {
     await poll($)
   }
 }
@@ -83,6 +80,7 @@ export async function startPlayer($: EngineInterface): Promise<void> {
 }
 
 export async function control($: EngineInterface, verb: Verb): Promise<void> {
+  const wasPlaying = (await getPlayer($)).status === 'playing'
   if (verb === 'playpause') {
     // Flip at once so the button answers before Spotify does.
     await setPlayer($, (p): Player => {
@@ -91,14 +89,24 @@ export async function control($: EngineInterface, verb: Verb): Promise<void> {
       return p
     })
   }
-  await sendVerb($, verb)
-  $.clock.after(SETTLE_AFTER_CONTROL_MS, () => {
+  const problem = await sendControl($, verb, wasPlaying)
+  if (problem !== null) void $.ui.toast(problem)
+  // Spotify takes a moment to switch tracks before it reports the new one.
+  $.clock.after(await settleMs($), () => {
     void poll($)
   })
 }
 
-export async function openAndRecheck($: EngineInterface, args: string[]): Promise<void> {
-  await runOpen($, args)
+/** Opens a link (a spotify: one opens the app), then reads Spotify again. */
+export async function openAndRecheck($: EngineInterface, target: string): Promise<void> {
+  await openTarget($, target)
+  $.clock.after(SETTLE_AFTER_OPEN_MS, () => {
+    void poll($)
+  })
+}
+
+export async function openSpotifyAndRecheck($: EngineInterface): Promise<void> {
+  await openSpotifyApp($)
   $.clock.after(SETTLE_AFTER_OPEN_MS, () => {
     void poll($)
   })

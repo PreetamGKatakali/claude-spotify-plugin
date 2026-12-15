@@ -3,6 +3,8 @@
 // /spotify-search and /spotify-artist: songs, and an artist by name.
 import type { EngineInterface } from 'claude-code'
 
+import { osOf } from '../platform/os'
+import { powershell } from '../platform/powershell'
 import { spotifyApi } from './api'
 
 export type Track = { uri: string; name: string; artists: string[] }
@@ -108,8 +110,12 @@ export function bestMatch(tracks: Track[], title: string, artist: string): Track
   return tracks.find(t => isSameTitle(t.name, title) && isSameArtist(t.artists, artist)) ?? null
 }
 
-/** The country in a macOS locale: "en_IN" → IN; a region override ("@rg=gbzzzz") wins. */
+/**
+ * The country in a locale: macOS "en_IN" (a region override, "@rg=gbzzzz", wins), Linux
+ * "en_IN.UTF-8", or a bare "IN" as Windows gives it (a bare "en" is a language, not a country).
+ */
 export function marketFrom(locale: string): string | null {
+  if (/^[A-Z]{2}$/.test(locale)) return locale
   const override = /@rg=([a-z]{2})/i.exec(locale)
   const country = override?.[1] ?? /_([A-Za-z]{2})\b/.exec(locale)?.[1]
 
@@ -118,17 +124,29 @@ export function marketFrom(locale: string): string | null {
 
 let market: string | null | undefined
 
+async function readMarket($: EngineInterface): Promise<string | null> {
+  const os = await osOf($)
+  if (os === 'macos' || os === 'windows') {
+    const argv =
+      os === 'macos'
+        ? ['defaults', 'read', '-g', 'AppleLocale']
+        : powershell('[System.Globalization.RegionInfo]::CurrentRegion.TwoLetterISORegionName')
+    const ran = await $.process.run(argv, { timeoutMs: 10_000 }).catch(() => null)
+
+    return ran?.exitCode === 0 ? marketFrom(ran.stdout.trim()) : null
+  }
+  const locale = (await $.env.get('LC_ALL')) || (await $.env.get('LANG'))
+
+  return locale === undefined || locale === '' ? null : marketFrom(locale)
+}
+
 /**
- * The Mac's region, sent as Spotify's `market`. Spotify's search docs say content counts as
- * unavailable when neither a market nor the user's country is known, and the February 2026
- * changes took the country off profiles, so the plugin names one.
+ * The computer's region, sent as Spotify's `market`. Spotify's search docs say content counts
+ * as unavailable when neither a market nor the user's country is known, and the February
+ * 2026 changes took the country off profiles, so the plugin names one.
  */
 async function marketFor($: EngineInterface): Promise<string | null> {
-  if (market !== undefined) return market
-  const ran = await $.process
-    .run(['defaults', 'read', '-g', 'AppleLocale'], { timeoutMs: 3000 })
-    .catch(() => null)
-  market = ran?.exitCode === 0 ? marketFrom(ran.stdout.trim()) : null
+  if (market === undefined) market = await readMarket($)
 
   return market
 }

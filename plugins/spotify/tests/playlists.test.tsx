@@ -68,6 +68,8 @@ function fakeSpotify(on: On, toasts: string[], scope: string | undefined, accoun
     return { value: { isSet: true, version: 2 } }
   })
   on('store.get', (_, e) => ({ value: e.key === 'clientId' ? 'a1b2c3d4e5f6a7b8c9d0' : undefined }))
+  // These sessions run on macOS: the Keychain answers below.
+  on('session.info', () => ({ value: { platform: 'macos', transcriptPath: '' } }))
   on('process.run', (_, e) => ({
     value: {
       exitCode: e.argv[0] === 'security' ? 0 : 1,

@@ -21,8 +21,10 @@ Your music, inside Claude Code. A Claude Code plugin that puts Spotify controls 
 
 ## Requirements
 
-- macOS and the Spotify desktop app. The bar's controls need nothing else.
+- **macOS, Windows or Linux.** On macOS (and on Linux with `playerctl`), the bar talks to the Spotify desktop app and needs nothing else. On Windows, it reads Spotify through the login below, and its controls need Premium. [Details per system](plugins/spotify/README.md#requirements).
 - For the heart, playing from Claude Code, search and playlists: Spotify Premium and a free Spotify developer app of your own (two minutes, below).
+
+Windows and Linux support is new and so far tested only with scripted answers, not on real Windows or Linux machines. Reports are welcome.
 
 ## Install
 
@@ -39,7 +41,7 @@ claude plugin marketplace add PreetamGKatakali/claude-spotify-plugin
 claude plugin install spotify@claude-spotify
 ```
 
-Then run `/reload-plugins`, or start a new session. The bar appears above the prompt; the first time, macOS asks whether your terminal may control Spotify.
+Then run `/reload-plugins`, or start a new session. The bar appears above the prompt; on macOS, the first time, macOS asks whether your terminal may control Spotify.
 
 ## Connect your Spotify account
 
@@ -47,11 +49,11 @@ Then run `/reload-plugins`, or start a new session. The bar appears above the pr
 2. Any name and description. Redirect URI: `http://127.0.0.1:8974/callback`, exactly. Tick **Web API** if asked. Save.
 3. Copy the app's **Client ID** and run `/spotify-login <client-id>` in Claude Code, then approve in the browser.
 
-The login uses PKCE, so there is no client secret; the token is kept in your macOS Keychain. Details, every command and what each button does: [the plugin's README](plugins/spotify/README.md).
+The login uses PKCE, so there is no client secret; the token stays on your computer, in the Keychain on macOS, encrypted for your account on Windows, or in the keyring on Linux. Details, every command and what each button does: [the plugin's README](plugins/spotify/README.md).
 
 ## Privacy
 
-No server, no analytics. The plugin talks only to Spotify (`accounts.spotify.com`, `api.spotify.com`) and the Spotify app on your Mac. Claude only suggests songs and never controls playback itself; your playlists, searches and what you're playing are not sent to the model. `/spotify-logout` disconnects and removes the token. More in [What Claude sees](plugins/spotify/README.md#what-claude-sees-and-what-it-can-do) and [Privacy and your data](plugins/spotify/README.md#privacy-and-your-data).
+No server, no analytics. The plugin talks only to Spotify (`accounts.spotify.com`, `api.spotify.com`) and the Spotify app on your computer. Claude only suggests songs and never controls playback itself; your playlists, searches and what you're playing are not sent to the model. `/spotify-logout` disconnects and removes the token. More in [What Claude sees](plugins/spotify/README.md#what-claude-sees-and-what-it-can-do) and [Privacy and your data](plugins/spotify/README.md#privacy-and-your-data).
 
 ## Develop
 

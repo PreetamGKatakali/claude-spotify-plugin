@@ -1,8 +1,8 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import { setHidden, setOff } from './player/controller'
+import { poll, setHidden, setOff } from './player/controller'
 import { forgetLiked } from './player/likes'
-import { REDIRECT_URI } from './spotify/callback'
+import { isWaiting, REDIRECT_URI, takeAddress } from './spotify/callback'
 import { getClientId, isClientId, login, logout, setClientId } from './spotify/auth'
 import { listPlaylists } from './playlists/list'
 import { artistSongs, searchSongs } from './songs/list'
@@ -64,7 +64,7 @@ const SETUP = [
   '1. Open https://developer.spotify.com/dashboard and click Create app.',
   `2. Give it any name and description. Redirect URI: ${REDIRECT_URI} (exactly). Tick Web API if asked. Save.`,
   '3. Copy the app\'s Client ID and run: /spotify-login <client-id>',
-  'The Client ID is not a secret. Your login token is kept in the macOS Keychain.',
+  'The Client ID is not a secret. Your login token stays on this computer, in its store for secrets (the Keychain on macOS, encrypted for your account on Windows, the keyring on Linux).',
 ].join('\n')
 
 export function registerCommandHandlers(on: On): void {
@@ -100,30 +100,44 @@ export function registerCommandHandlers(on: On): void {
 
   on('command.run', { command: 'spotify-login' }, async ($, e) => {
     const arg = e.args.trim()
+    // The address the browser landed on, where the login helper couldn't take it.
+    if (/^https?:\/\//i.test(arg)) {
+      const taken = takeAddress(arg)
+      return say('problem' in taken ? taken.problem : 'Got it. Finishing the Spotify login…')
+    }
     if (arg !== '') {
       if (!isClientId(arg)) return say(`That doesn't look like a Client ID.\n\n${SETUP}`)
       await setClientId($, arg)
     }
     const clientId = await getClientId($)
     if (clientId === null) return say(SETUP)
-    if ((await getAccount($)) === 'waiting') {
-      return say('A Spotify login is already open in your browser. Finish it there (it waits up to 5 minutes).')
+    if ((await getAccount($)) === 'waiting' && isWaiting()) {
+      return say(
+        'A Spotify login is already open in your browser. Finish it there (it waits up to 5 minutes). If the page couldn\'t connect, run /spotify-login <the address it shows>.',
+      )
     }
     // The login outlives this command: the reply comes back as a toast.
-    void (async () => {
-      const done = await login($, clientId)
+    const started = await login($, clientId)
+    void started.ended.then(async done => {
       await forgetLiked($)
+      if (done.isDone) void poll($)
       void $.ui.toast(done.text)
-    })()
+    })
 
-    return say('Opening Spotify in your browser. Approve there, and the bar\'s ♡ starts working.')
+    return say(
+      [
+        'Opening Spotify in your browser. Approve there, and the bar\'s ♡ starts working.',
+        `If no browser opens, open this link: ${started.url}`,
+        'If the page then says it can\'t connect, copy its address and run /spotify-login <address>.',
+      ].join('\n'),
+    )
   })
 
   on('command.run', { command: 'spotify-logout' }, async $ => {
     await logout($)
     await forgetLiked($)
 
-    return say('Logged out of Spotify, and the token is removed from the Keychain. You can also remove the app\'s access in your Spotify account settings.')
+    return say('Logged out of Spotify, and the token is removed from this computer. You can also remove the app\'s access in your Spotify account settings.')
   })
 
   // For the person alone: their playlist names and searches stay out of the model's requests.

@@ -2,7 +2,8 @@
 import type { On } from 'claude-code'
 
 import { AUTOMATION_SETTINGS_URL } from '../player/applescript'
-import { control, openAndRecheck, poll, setHidden } from '../player/controller'
+import { barSourceOf } from '../player/backend'
+import { control, openAndRecheck, openSpotifyAndRecheck, poll, setHidden } from '../player/controller'
 import { toggleLike } from '../player/likes'
 import { isLikeable } from '../spotify/library'
 import { getAccount, getIsHidden, getIsOff, getLiked, getPlayer } from '../state'
@@ -39,7 +40,7 @@ export function registerBand(on: On): void {
             plain
             hotkey="o"
             label="Open Spotify"
-            onPress={() => openAndRecheck($, ['-a', 'Spotify'])}
+            onPress={() => openSpotifyAndRecheck($)}
           />
           <Button key="hide" plain hotkey="h" label="Hide" onPress={() => setHidden($, true)} />
         </Box>
@@ -59,9 +60,27 @@ export function registerBand(on: On): void {
             plain
             hotkey="s"
             label="Open settings"
-            onPress={() => openAndRecheck($, [AUTOMATION_SETTINGS_URL])}
+            onPress={() => openAndRecheck($, AUTOMATION_SETTINGS_URL)}
           />
           <Button key="retry" plain hotkey="r" label="Retry" onPress={() => poll($)} />
+        </Box>
+      )
+    }
+
+    if (p.status === 'login') {
+      return (
+        <Box gap={2}>
+          <Text dimColor>♫ Log in to Spotify to see what's playing here.</Text>
+          <Button
+            key="login"
+            plain
+            hotkey="i"
+            label="Log in"
+            onPress={() => {
+              void $.command.run({ command: 'spotify-login', args: '' })
+            }}
+          />
+          <Button key="hide" plain hotkey="h" label="Hide" onPress={() => setHidden($, true)} />
         </Box>
       )
     }
@@ -80,7 +99,11 @@ export function registerBand(on: On): void {
     if (p.status === 'stopped') {
       return (
         <Box gap={2}>
-          <Text dimColor>♫ Spotify is open. Nothing is playing.</Text>
+          <Text dimColor>
+            {(await barSourceOf($)) === 'web'
+              ? '♫ Nothing is playing on Spotify.'
+              : '♫ Spotify is open. Nothing is playing.'}
+          </Text>
           <Button
             key="toggle"
             plain

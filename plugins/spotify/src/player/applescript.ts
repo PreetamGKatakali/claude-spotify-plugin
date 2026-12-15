@@ -1,5 +1,5 @@
-// Everything that talks to the Spotify desktop app goes through here, by AppleScript.
-// No login and no Web API: Spotify's own scripting dictionary (Spotify.app/Contents/Resources/Spotify.sdef).
+// The bar on macOS: the Spotify desktop app, by AppleScript. No login and no Web API:
+// Spotify's own scripting dictionary (Spotify.app/Contents/Resources/Spotify.sdef).
 import type { EngineInterface } from 'claude-code'
 
 import type { Player } from '../../types'
@@ -50,7 +50,7 @@ export function parseRead(out: string): Player {
   }
 }
 
-export async function readPlayer($: EngineInterface): Promise<Player> {
+export async function readAppleScript($: EngineInterface): Promise<Player> {
   try {
     const ran = await $.process.run(['osascript', '-e', READ_SCRIPT], { timeoutMs: TIMEOUT_MS })
     if (ran.exitCode === 0) return parseRead(ran.stdout)
@@ -63,13 +63,8 @@ export async function readPlayer($: EngineInterface): Promise<Player> {
   }
 }
 
-export async function sendVerb($: EngineInterface, verb: Verb): Promise<void> {
+export async function sendAppleScript($: EngineInterface, verb: Verb): Promise<void> {
   await $.process
     .run(['osascript', '-e', `tell application "Spotify" to ${verb}`], { timeoutMs: TIMEOUT_MS })
     .catch(() => undefined)
-}
-
-/** Runs macOS `open` with these arguments: an app (`-a Spotify`) or a URL. */
-export async function runOpen($: EngineInterface, args: string[]): Promise<void> {
-  await $.process.run(['open', ...args], { timeoutMs: TIMEOUT_MS }).catch(() => undefined)
 }

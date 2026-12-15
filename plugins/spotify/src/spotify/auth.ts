@@ -1,11 +1,14 @@
 // Spotify login: Authorization Code with PKCE, as Spotify documents for apps without a
 // backend (developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow).
-// The access token (1 hour) stays in memory; the refresh token goes to the Keychain.
+// The access token (1 hour) stays in memory; the refresh token goes to the system's store
+// for secrets (secrets.ts).
 import type { EngineInterface } from 'claude-code'
 
+import { openTarget } from '../platform/open'
 import { getAccount, setAccount } from '../state'
 import { REDIRECT_URI, waitForCallback } from './callback'
-import { deleteRefreshToken, readRefreshToken, saveRefreshToken } from './keychain'
+import { deleteRefreshToken, readRefreshToken, saveRefreshToken } from './secrets'
+import type { KeptIn } from './secrets'
 import { challengeFor, formEncode, randomToken } from './pkce'
 
 const AUTHORIZE_URL = 'https://accounts.spotify.com/authorize'
@@ -34,6 +37,8 @@ let access: { token: string; expiresAt: number } | null = null
 // What Spotify says the current token may do; null until a token reply names it.
 let granted: string[] | null = null
 let refreshing: Promise<string | null> | null = null
+// Where the last refresh token went: in memory alone, the login ends with the session.
+let keptIn: KeptIn | null = null
 
 export async function getClientId($: EngineInterface): Promise<string | null> {
   const id = await $.store.get(CLIENT_ID_KEY)
@@ -60,7 +65,7 @@ export function authorizeUrl(clientId: string, challenge: string, state: string)
   })}`
 }
 
-/** At session start: a refresh token in the Keychain means logged in. */
+/** At session start: a refresh token kept from before means logged in. */
 export async function restoreAccount($: EngineInterface): Promise<void> {
   const token = await readRefreshToken($)
   if (token !== null && (await getClientId($)) !== null) await setAccount($, 'in')
@@ -97,22 +102,42 @@ async function keep($: EngineInterface, reply: TokenReply): Promise<string | nul
   access = { token: reply.access_token, expiresAt: Date.now() + seconds * 1000 - EARLY_MS }
   if (typeof reply.scope === 'string') granted = reply.scope.split(' ').filter(s => s !== '')
   // Spotify sends a new refresh token only sometimes; when it does, the old one stops working.
-  if (typeof reply.refresh_token === 'string') await saveRefreshToken($, reply.refresh_token)
+  if (typeof reply.refresh_token === 'string') keptIn = await saveRefreshToken($, reply.refresh_token)
 
   return access.token
 }
 
+export type LoginEnd = { isDone: boolean; text: string }
+
 /**
- * Runs the browser login to its end (up to 5 minutes) and says how it went, in words fit
- * for a toast.
+ * Starts the browser login. Answers at once with the link (to show, for when no browser
+ * opens) and with how the login ends, up to 5 minutes later, in words fit for a toast.
  */
-export async function login($: EngineInterface, clientId: string): Promise<{ isDone: boolean; text: string }> {
+export async function login(
+  $: EngineInterface,
+  clientId: string,
+): Promise<{ url: string; ended: Promise<LoginEnd> }> {
   await setAccount($, 'waiting')
   const verifier = randomToken(64)
   const state = randomToken(16)
   const url = authorizeUrl(clientId, await challengeFor(verifier), state)
+  const ended = finishLogin($, clientId, verifier, state, url).catch(async (err: unknown) => {
+    await setAccount($, (await readRefreshToken($)) === null ? 'out' : 'in')
+    return { isDone: false, text: `Spotify login didn't finish: ${String(err).slice(0, 120)}.` }
+  })
+
+  return { url, ended }
+}
+
+async function finishLogin(
+  $: EngineInterface,
+  clientId: string,
+  verifier: string,
+  state: string,
+  url: string,
+): Promise<LoginEnd> {
   const callback = await waitForCallback($, state, async () => {
-    await $.process.run(['open', url], { timeoutMs: 5000 }).catch(() => undefined)
+    await openTarget($, url)
   })
   if ('failure' in callback) {
     await setAccount($, (await readRefreshToken($)) === null ? 'out' : 'in')
@@ -129,14 +154,23 @@ export async function login($: EngineInterface, clientId: string): Promise<{ isD
   const token = done?.ok ? await keep($, done.reply) : null
   if (token === null || (await readRefreshToken($)) === null) {
     await setAccount($, 'out')
-    const why = done === null ? 'no answer from Spotify' : `Spotify answered ${done.status} ${String(done.reply.error ?? '')}`.trim()
+    const why =
+      done === null
+        ? 'no answer from Spotify'
+        : token !== null
+          ? "the login couldn't be read back from where this computer keeps it"
+          : `Spotify answered ${done.status} ${String(done.reply.error ?? '')}`.trim()
     return { isDone: false, text: `Spotify login didn't finish: ${why}.` }
   }
   await setAccount($, 'in')
+  const lasts =
+    keptIn === 'memory'
+      ? ' This login lasts until the session ends: no keyring was found to keep it (on Linux, install secret-tool and a keyring).'
+      : ''
 
   return {
     isDone: true,
-    text: 'Logged in to Spotify. ♡ in the bar saves songs to your Liked Songs, and /spotify-playlists lists your playlists.',
+    text: `Logged in to Spotify. ♡ in the bar saves songs to your Liked Songs, and /spotify-playlists lists your playlists.${lasts}`,
   }
 }
 

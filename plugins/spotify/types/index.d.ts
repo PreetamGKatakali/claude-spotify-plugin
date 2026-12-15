@@ -6,6 +6,8 @@ export type PlayerStatus =
   | 'closed'
   | 'denied'
   | 'error'
+  /** The bar reads Spotify through the Web API here, and nobody is logged in. */
+  | 'login'
 
 export type Player = {
   status: PlayerStatus

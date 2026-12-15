@@ -70,9 +70,10 @@ export function registerCard(on: On): void {
                 key="find"
                 label="Find #1 in Spotify"
                 onPress={() =>
-                  openAndRecheck($, [
+                  openAndRecheck(
+                    $,
                     `spotify:search:${encodeURIComponent(`${first.title} ${first.artist}`)}`,
-                  ])
+                  )
                 }
               />
             )}
