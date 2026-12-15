@@ -1,0 +1,41 @@
+name: System tests
+
+# The plugin's code for each operating system, run against that system's real programs
+# (see e2e/README.md). Nothing here talks to Spotify or uses a secret.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the system tests
+        run: npx --yes esbuild@0.28.1 e2e/harness.ts --bundle --platform=node --format=esm --target=node20 --alias:claude-code=./e2e/claude-code-stub.ts --outfile=e2e/out/harness.mjs
+      - name: Run on Windows or macOS
+        if: runner.os != 'Linux'
+        env:
+          E2E_SETUP: ci
+        run: node e2e/out/harness.mjs
+      - name: Install python3-dbus, playerctl, a keyring and secret-tool
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends python3-dbus python3-gi playerctl dbus gnome-keyring libsecret-tools
+      - name: Run on Linux
+        if: runner.os == 'Linux'
+        env:
+          E2E_SETUP: full
+          LANG: en_IN.UTF-8
+        run: dbus-run-session -- sh e2e/linux-session.sh

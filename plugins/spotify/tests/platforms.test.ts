@@ -53,7 +53,8 @@ test('a pasted address gives its code only to the login waiting for it', () => {
 })
 
 test('playerctl output becomes the bar: microseconds, MPRIS track ids', () => {
-  const playing = parsePlayerctl('Playing\tNight Drive\tThe Static Hours\tLate\t61500000\t271000000\t/com/spotify/track/abc123\n')
+  // As playerctl 2.4 prints it: an object path in single quotes.
+  const playing = parsePlayerctl("Playing\tNight Drive\tThe Static Hours\tLate\t61500000\t271000000\t'/com/spotify/track/abc123'\n")
   expect(playing).toEqual({
     status: 'playing',
     title: 'Night Drive',
@@ -67,6 +68,7 @@ test('playerctl output becomes the bar: microseconds, MPRIS track ids', () => {
   expect(parsePlayerctl('Paused\tA\tB\tC\t0\t1000000\tspotify:track:old1').status).toBe('paused')
   expect(parsePlayerctl('Stopped\t\t\t\t0\t0\t').status).toBe('stopped')
   expect(uriFromTrackId('spotify:track:old1')).toBe('spotify:track:old1')
+  expect(uriFromTrackId('/com/spotify/track/abc123')).toBe('spotify:track:abc123')
   expect(uriFromTrackId('/com/spotify/ad/xyz')).toBe('')
 })
 

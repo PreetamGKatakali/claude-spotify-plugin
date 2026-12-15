@@ -65,7 +65,7 @@ claude plugin marketplace add ./claude-spotify-plugin
 claude plugin install spotify@claude-spotify
 ```
 
-After an edit, `/reload-plugins` picks it up. `scripts/check.sh` validates the marketplace and the plugin and runs the tests (`claude plugin test`).
+After an edit, `/reload-plugins` picks it up. `scripts/check.sh` validates the marketplace and the plugin and runs the tests (`claude plugin test`). [`e2e/`](e2e/README.md) runs the plugin's code for each system against that system's real programs, on Windows, Linux and macOS through GitHub Actions.
 
 ## License and trademarks
 

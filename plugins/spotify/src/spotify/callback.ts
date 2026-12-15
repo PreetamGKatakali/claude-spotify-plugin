@@ -181,7 +181,7 @@ function lastLine(text: string): string {
 
 type Helper = HookStream<ProcessSpawnChunk, ProcessSpawnResult>
 
-async function listen(child: Helper, open: () => Promise<void>): Promise<Heard> {
+async function listen(child: Helper, program: string, open: () => Promise<void>): Promise<Heard> {
   let out = ''
   let err = ''
   let isReady = false
@@ -202,7 +202,8 @@ async function listen(child: Helper, open: () => Promise<void>): Promise<Heard> 
       if (result !== undefined) return readResult(result.slice('RESULT '.length))
     }
   } catch (error) {
-    return { down: String(error).slice(0, 120) }
+    const text = String(error)
+    return { down: /ENOENT|not found/i.test(text) ? `${program} isn't installed` : text.slice(0, 120) }
   }
   if (!isReady) {
     return { down: err.includes('Address already in use') ? `port ${CALLBACK_PORT} is in use` : lastLine(err) }
@@ -238,9 +239,10 @@ export async function waitForCallback(
     isOpened = true
     await onReady()
   }
-  const child = $.process.spawn({ argv: helperFor(await osOf($), state) })
+  const argv = helperFor(await osOf($), state)
+  const child = $.process.spawn({ argv })
   try {
-    const heard = await Promise.race([listen(child, open), pasted])
+    const heard = await Promise.race([listen(child, argv[0] ?? 'the helper', open), pasted])
     if (!('down' in heard)) return heard
     // No helper: the login still works in the browser, and ends at an address to paste.
     await open()

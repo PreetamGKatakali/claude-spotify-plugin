@@ -24,8 +24,12 @@ const COMMANDS: Record<Verb, string> = {
   'next track': 'next',
 }
 
-/** An MPRIS track id as a Spotify URI: `/com/spotify/track/<id>`, or already `spotify:…`. */
-export function uriFromTrackId(id: string): string {
+/**
+ * An MPRIS track id as a Spotify URI: `/com/spotify/track/<id>`, or already `spotify:…`.
+ * playerctl prints an object path in single quotes ('/com/spotify/track/<id>').
+ */
+export function uriFromTrackId(printed: string): string {
+  const id = printed.trim().replace(/^'(.*)'$/, '$1')
   const path = /^\/com\/spotify\/(track|episode)\/([A-Za-z0-9]+)$/.exec(id)
   if (path !== null) return `spotify:${path[1]}:${path[2]}`
 
@@ -44,7 +48,7 @@ export function parsePlayerctl(out: string): Player {
     title,
     artist,
     album,
-    uri: uriFromTrackId(id.trim()),
+    uri: uriFromTrackId(id),
     position: (Number(pos) || 0) / 1e6,
     duration: (Number(length) || 0) / 1e6,
     error: '',

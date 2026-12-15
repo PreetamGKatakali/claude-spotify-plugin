@@ -5,3 +5,6 @@ plugins/*/.claude-plugin/types/
 plugins/*/tsconfig.json
 # The demo video's source stays on this machine; the finished film is in assets/.
 video/
+
+# The system tests, built (e2e/README.md).
+e2e/out/

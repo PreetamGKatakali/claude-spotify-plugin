@@ -124,7 +124,8 @@ export function marketFrom(locale: string): string | null {
 
 let market: string | null | undefined
 
-async function readMarket($: EngineInterface): Promise<string | null> {
+/** The region as this system's own setting gives it (uncached: marketFor keeps it). */
+export async function readMarket($: EngineInterface): Promise<string | null> {
   const os = await osOf($)
   if (os === 'macos' || os === 'windows') {
     const argv =
